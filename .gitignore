@@ -23,9 +23,6 @@ kaggle.json
 .vscode/
 .idea/
 
-# Datos originales y procesados
-data/raw/*
-data/processed/*
 
 # Conservar estructura de carpetas
 !data/raw/.gitkeep
