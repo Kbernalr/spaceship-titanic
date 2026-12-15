@@ -1,0 +1,49 @@
+# Entorno virtual de uv
+.venv/
+venv/
+env/
+
+# Archivos temporales de Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Jupyter Notebooks
+.ipynb_checkpoints/
+
+# Variables de entorno y credenciales
+.env
+.env.*
+!.env.example
+kaggle.json
+
+# Configuración local de editores
+.vscode/
+.idea/
+
+# Datos originales y procesados
+data/raw/*
+data/processed/*
+
+# Conservar estructura de carpetas
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# Modelos entrenados
+*.pkl
+*.joblib
+*.pickle
+
+# Caché y archivos temporales
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.log
+*.tmp
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
