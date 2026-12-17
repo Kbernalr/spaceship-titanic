@@ -8,6 +8,9 @@ Proyecto académico grupal de la asignatura Machine Learning de la Universidad E
 
 ```text
 spaceship-titanic/
+├── .github/
+│   └── workflows/
+│       └── generar_pdf.yml
 ├── data/
 │   ├── raw/                       # CSV originales de Kaggle
 │   │   ├── train.csv
@@ -178,6 +181,16 @@ Si aparece `FileNotFoundError`, comprobar que el repositorio se haya clonado o e
 | 4 | `04_modelos_optimizados.ipynb` | Modelos avanzados y ajuste de hiperparámetros |
 | 5 | `05_evaluacion_final.ipynb` | Comparación, evaluación final y predicciones |
 
+
+## 8. Informe técnico
+
+El informe se construye colaborativamente en Markdown
+y se convierte automáticamente a PDF mediante
+GitHub Actions.
+
+- [Visualizar informe PDF](docs/informe.pdf)
+- [Descargar informe PDF](https://raw.githubusercontent.com/Kbernalr/spaceship-titanic/main/docs/informe.pdf)
+- [Consultar informe Markdown](docs/informe.md)
 
 ## 8. Referencias
 

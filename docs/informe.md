@@ -1,0 +1,146 @@
+<div align="center">
+
+<h1>UNIVERSIDAD EUROPEA</h1>
+
+<br>
+
+<h3>MACHINE LEARNING: APRENDIZAJE SUPERVISADO, NO SUPERVISADO Y REFORZADO</h3>
+
+<br><br>
+
+<h1>ML CHALLENGE</h1>
+
+<h2>Spaceship Titanic</h2>
+
+<h3>Informe técnico de actividad grupal</h3>
+
+<br><br>
+
+<strong>ESTUDIANTES</strong>
+
+<br><br>
+
+KAROL ESTEFAN BERNAL RODRIGUEZ
+
+JAVIER IZQUIERDO SANCHEZ
+
+DAVID SOBREVIELA SÁNCHEZ
+
+DAVID MARTÍNEZ SÁNCHEZ
+
+JUAN DAVID RAMIREZ RODRIGUEZ
+
+<br><br>
+
+Diciembre de 2026
+
+</div>
+
+---
+
+\newpage
+
+# 1. Introducción y comprensión del problema
+La competición *Spaceship Titanic* de Kaggle plantea un problema de clasificación binaria cuyo objetivo es determinar si un pasajero fue transportado a otra dimensión durante un incidente espacial. La información disponible comprende características demográficas, condiciones del viaje y consumos asociados a los servicios de la nave.
+
+El objetivo general es desarrollar y evaluar una solución de aprendizaje supervisado que permita predecir la variable `Transported`. Se establece *Accuracy* como métrica principal, complementada con otras métricas de clasificación. El análisis exploratorio busca identificar patrones, problemas de calidad y asociaciones que orienten las decisiones de preprocesamiento y modelado. Se adopta CRISP-DM como metodología, adaptando su fase final a la entrega académica de resultados.
+
+# 2. Descripción del conjunto de datos
+
+| Conjunto | Registros | Variables |
+|:---|---:|---:|
+| Entrenamiento | 8.693 | 14 |
+| Prueba de Kaggle | 4.277 | 13 |
+| Formato de entrega | 4.277 | 2 |
+
+Los conjuntos de entrenamiento y prueba presentan consistencia en su estructura y tipos de datos. La variable objetivo solo está disponible en entrenamiento. Se identifican seis variables numéricas (edad y cinco consumos), cuatro categóricas (planeta de origen, destino, sueño criogénico y condición VIP), tres campos de identificación o descripción (`PassengerId`, `Cabin`, `Name`) y la variable objetivo booleana.
+
+## 2.1. Calidad de los datos
+
+Se identifican valores faltantes en 12 variables, con porcentajes entre 2,06 % y 2,50 %. CryoSleep presenta la mayor proporción de nulos. No se encontraron registros ni identificadores duplicados, ni edades o gastos negativos. Los valores máximos de consumo son elevados, por lo que requieren un análisis específico de valores atípicos.
+
+![Valores faltantes por variable. Fuente: elaboración propia a partir del EDA.](../results/figures/01_valores_faltantes.png){width=74%}
+
+# 3. Análisis exploratorio de datos (EDA)
+
+La exploración estructural, descriptiva y univariada se realizó sobre el conjunto de entrenamiento completo. Antes del análisis bivariado se estableció una partición estratificada 80/20 con semilla 42; los análisis posteriores se realizaron sobre el 80 %. El conjunto de prueba de Kaggle se reservó para las predicciones finales. No se aplicaron imputaciones, escalado ni eliminación de observaciones durante esta fase.
+
+## 3.1. Estadística descriptiva y análisis univariado
+
+La edad presenta una media de 28,83 años, mediana de 27 y ligera asimetría positiva (0,42). Las variables de consumo tienen medianas iguales a cero y elevada asimetría positiva (entre 6,33 y 12,63), siendo ShoppingMall la variable con mayor asimetría y curtosis. Esto refleja una concentración de consumos bajos o nulos y una minoría de gastos elevados.
+
+![Distribución de las variables numéricas. Fuente: elaboración propia.](../results/figures/02_distribuciones_numericas.png){width=96%}
+
+Entre las variables categóricas predominan los pasajeros procedentes de la Tierra, con destino TRAPPIST-1e, sin sueño criogénico y sin condición VIP. La variable objetivo está equilibrada: 4.378 pasajeros transportados (50,36 %) y 4.315 no transportados (49,64 %). No se justifica inicialmente utilizar técnicas de balanceo de clases.
+
+![Distribución de la variable objetivo. Fuente: elaboración propia.](../results/figures/04_variable_objetivo.png){width=49%}
+
+## 3.2. Análisis bivariado
+
+CryoSleep presenta la mayor diferencia en la proporción de pasajeros transportados: 81,86 % frente a 32,78 % entre quienes no estaban en sueño criogénico. También se observan diferencias por planeta de origen (Europa: 66,19 %; Marte: 51,97 %; Tierra: 42,50 %), destino y condición VIP.
+
+![Relación de las variables categóricas con Transported. Fuente: elaboración propia.](../results/figures/05_bivariado_categoricas.png){width=90%}
+
+Los pasajeros no transportados presentan mayores gastos medios en RoomService (399,66 frente a 63,45), Spa (561,87 frente a 58,68) y VRDeck (526,76 frente a 69,76). FoodCourt presenta un mayor gasto medio entre los transportados (531,40 frente a 373,07), mientras que edad y ShoppingMall muestran diferencias menos pronunciadas.
+
+## 3.3. Análisis multivariado
+
+Se utilizó la correlación de Spearman debido a la elevada asimetría y presencia de valores extremos. RoomService y Spa (-0,37) y VRDeck (-0,34) presentan las mayores asociaciones negativas con la variable objetivo entre las variables numéricas. Age presenta una asociación débil (-0,08). Entre los consumos destacan las asociaciones moderadas de FoodCourt con VRDeck (0,51) y Spa (0,49).
+
+![Matriz de correlación de Spearman. Fuente: elaboración propia.](../results/figures/07_spearman.png){width=74%}
+
+## 3.4. Detección de valores atípicos
+
+Mediante el método del rango intercuartílico (IQR), utilizando límites de 1,5 veces el IQR, se identificaron entre 21,05 % y 21,94 % de valores atípicos en las variables de consumo y únicamente 0,90 % en Age. La elevada proporción se relaciona con la concentración de gastos en cero y la asimetría de las distribuciones. Los valores identificados no constituyen necesariamente errores de registro.
+
+![Porcentaje de valores atípicos por variable. Fuente: elaboración propia.](../results/figures/09_porcentaje_outliers.png){width=74%}
+
+## 3.5. Pruebas de hipótesis estadísticas
+
+Se aplicaron las pruebas Chi-cuadrado de independencia y U de Mann-Whitney, complementadas con la V de Cramér y la correlación biserial de rangos, respectivamente. Con un nivel de significancia del 5 % y corrección de Bonferroni para diez comparaciones, se rechazaron las hipótesis nulas en todas las pruebas, bajo sus supuestos estadísticos.
+
+| Variable | Medida de asociación | Efecto |
+|:---|:---|---:|
+| CryoSleep | V de Cramér | 0,471 |
+| HomePlanet | V de Cramér | 0,196 |
+| Destination | V de Cramér | 0,106 |
+| VIP | V de Cramér | 0,041 |
+| Spa | Biserial de rangos | -0,370 |
+| RoomService | Biserial de rangos | -0,367 |
+| VRDeck | Biserial de rangos | -0,339 |
+| ShoppingMall | Biserial de rangos | -0,230 |
+| FoodCourt | Biserial de rangos | -0,183 |
+| Age | Biserial de rangos | -0,087 |
+
+CryoSleep destaca entre las variables categóricas, y Spa, RoomService y VRDeck entre las numéricas. Age y VIP presentan efectos muy débiles pese a su significancia. Las pruebas son exploratorias: los pasajeros de un mismo grupo podrían no ser independientes. La significancia estadística no implica causalidad ni garantiza capacidad predictiva.
+
+## 3.6. Conclusiones del EDA y recomendaciones
+
+- Evaluar la imputación de valores faltantes según el tipo de variable, ajustando las transformaciones exclusivamente con los datos de entrenamiento.
+- Conservar inicialmente los valores atípicos y evaluar transformaciones logarítmicas o escalado robusto en modelos sensibles a la escala.
+- Explorar variables derivadas de gasto total, ausencia de consumo, grupo de viaje y componentes del camarote.
+- Considerar CryoSleep, Spa, RoomService y VRDeck como candidatos relevantes, sin descartar variables únicamente por asociaciones débiles.
+- No aplicar inicialmente técnicas de balanceo de clases.
+- Acordar una validación común y valorar la separación por grupos de viaje para reducir posibles fugas de información. La exploración inicial del conjunto completo es una limitación al interpretar la independencia del holdout.
+
+# 4. Limpieza y preprocesamiento
+
+
+# 5. Modelos base
+
+
+# 6. Modelos avanzados y optimización
+
+
+# 7. Resultados y evaluación
+
+
+# 8. Conclusiones y limitaciones
+
+
+
+# 9. Referencias y reproducibilidad
+
+- Kaggle. *Spaceship Titanic*. <https://www.kaggle.com/competitions/spaceship-titanic/data>.
+- Repositorio del proyecto: <https://github.com/Kbernalr/spaceship-titanic>.
+- Notebook de análisis exploratorio: [01_eda.ipynb](../notebooks/01_eda.ipynb).
