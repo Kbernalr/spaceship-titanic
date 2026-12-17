@@ -1,45 +1,59 @@
-<div align="center">
-
-<h1>UNIVERSIDAD EUROPEA</h1>
-
-<br>
-
-<h3>MACHINE LEARNING: APRENDIZAJE SUPERVISADO, NO SUPERVISADO Y REFORZADO</h3>
-
-<br><br>
-
-<h1>ML CHALLENGE</h1>
-
-<h2>Spaceship Titanic</h2>
-
-<h3>Informe técnico de actividad grupal</h3>
-
-<br><br>
-
-<strong>ESTUDIANTES</strong>
-
-<br><br>
-
-KAROL ESTEFAN BERNAL RODRIGUEZ
-
-JAVIER IZQUIERDO SANCHEZ
-
-DAVID SOBREVIELA SÁNCHEZ
-
-DAVID MARTÍNEZ SÁNCHEZ
-
-JUAN DAVID RAMIREZ RODRIGUEZ
-
-<br><br>
-
-Diciembre de 2026
-
-</div>
-
+---
+lang: es
+documentclass: article
+papersize: a4
+fontsize: 11pt
+geometry: margin=2.5cm
 ---
 
-\newpage
+```{=latex}
+\begin{titlepage}
+\centering
 
+\vspace*{1.5cm}
+
+{\LARGE\textbf{UNIVERSIDAD EUROPEA}\par}
+
+\vspace{1.8cm}
+
+{\large\textbf{MACHINE LEARNING: APRENDIZAJE SUPERVISADO, NO SUPERVISADO Y REFORZADO}\par}
+
+\vspace{2cm}
+
+{\Huge\textbf{ML CHALLENGE}\par}
+
+\vspace{0.5cm}
+
+{\LARGE\textbf{Spaceship Titanic}\par}
+
+\vspace{1cm}
+
+{\large Informe técnico de actividad grupal\par}
+
+\vfill
+
+{\large\textbf{ESTUDIANTES}\par}
+
+\vspace{0.8cm}
+
+{\large
+KAROL ESTEFAN BERNAL RODRIGUEZ\par
+\vspace{0.3cm}
+DAVID SOBREVIELA SÁNCHEZ\par
+\vspace{0.3cm}
+DAVID MARTÍNEZ SÁNCHEZ\par
+\vspace{0.3cm}
+JUAN DAVID RAMIREZ RODRIGUEZ\par
+}
+
+\vfill
+
+{\large Diciembre de 2026\par}
+
+\end{titlepage}
+
+\setcounter{page}{1}
+```
 # 1. Introducción y comprensión del problema
 La competición *Spaceship Titanic* de Kaggle plantea un problema de clasificación binaria cuyo objetivo es determinar si un pasajero fue transportado a otra dimensión durante un incidente espacial. La información disponible comprende características demográficas, condiciones del viaje y consumos asociados a los servicios de la nave.
 
