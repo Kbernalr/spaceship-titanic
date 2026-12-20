@@ -139,6 +139,48 @@ CryoSleep destaca entre las variables categóricas, y Spa, RoomService y VRDeck 
 
 # 4. Limpieza y preprocesamiento
 
+Siguiendo las recomendaciones del análisis exploratorio, la preparación de los datos se implementó en `src/preprocessing.py` y se documentó en `notebooks/02_preprocesamiento.ipynb`. El objetivo fue resolver los valores faltantes y las inconsistencias detectadas, derivar variables a partir de campos compuestos y generar particiones listas para el modelado sin introducir fuga de datos.
+
+## 4.1. Duplicados, nulos e inconsistencias
+
+No se encontraron filas duplicadas en el conjunto de entrenamiento (`8.693` registros); aun así, se incluyó `drop_duplicates()` de forma preventiva antes de la partición. Sobre el conjunto de prueba de Kaggle (`4.277` registros) no se eliminaron observaciones para mantener intacto el formato de entrega.
+
+Dado que las doce variables predictoras con nulos presentan alrededor de 200 registros faltantes cada una (entre 179 en `Age` y 217 en `CryoSleep`), descartar filas habría implicado una pérdida considerable de datos. Antes de recurrir a imputaciones estadísticas, se aplicaron dos reglas de consistencia propias del problema:
+
+- **Relación entre `CryoSleep` y gastos:** En el conjunto de entrenamiento, el gasto total acumulado de los pasajeros con `CryoSleep = True` es exactamente `0,0`. Con base en esto, los consumos faltantes de quienes estaban en sueño criogénico se imputaron con `0`, y los registros con gasto mayor a cero pero `CryoSleep` nulo se asignaron a `False`.
+- **Recuperación de `HomePlanet` por grupo:** El código `PassengerId` (`GGGG_PP`) agrupa a familias o acompañantes que viajan juntos. Cuando `HomePlanet` faltaba, se completó con el planeta registrado por otro integrante del mismo grupo.
+
+## 4.2. Ingeniería y selección de variables
+
+Las columnas `PassengerId`, `Name` y `Cabin` presentan demasiados valores únicos para utilizarse directamente, por lo que se descompusieron en variables más informativas antes de descartar los identificadores originales junto con `GroupId`:
+
+- De `Cabin` (`Deck/Num/Side`) se obtuvieron la cubierta (`Deck`), el número de cabina (`CabinNum`) y el lado de la nave (`Side`). Como se observa en la figura, la proporción de pasajeros transportados varía según la ubicación física: las cubiertas `B` y `C` concentran las tasas más altas, mientras que `E` y `D` quedan por debajo del promedio. Asimismo, el lado de estribor (`S`) presenta una tasa mayor que babor (`P`). La cubierta `T` muestra un intervalo amplio por contar con pocos registros.
+- De `PassengerId` se calcularon el tamaño del grupo (`GroupSize`) y una variable binaria para identificar a quienes viajan solos (`IsAlone`).
+- A partir de los cinco servicios se crearon el gasto total acumulado (`TotalSpend`) y el indicador binario de consumo (`HasSpent`).
+
+![Tasa de Transported por cubierta (Deck) y lado de la nave (Side). Fuente: elaboración propia.](../results/figures/10_deck_side_transported.png){width=92%}
+
+Tras esta etapa quedaron 17 variables predictoras antes de la codificación categórica.
+
+## 4.3. Partición, codificación y escalado
+
+Para que los datos sean utilizables tanto en modelos lineales o basados en distancias como en modelos de árboles, se ejecutó la siguiente secuencia en `preparar_datos()`:
+
+1. **Transformación logarítmica:** Se aplicó `log(1 + x)` (`np.log1p`) sobre las cinco variables de consumo y `TotalSpend` para reducir su asimetría positiva sin afectar los valores iguales a cero.
+2. **Partición estratificada:** Se dividió entrenamiento en 80 % para entrenar y 20 % para validar (`RANDOM_STATE = 42`, estratificado por `Transported`) antes de calcular cualquier parámetro estadístico.
+3. **Imputación residual:** Los nulos que no pudieron inferirse por reglas de negocio se completaron con la mediana en variables numéricas y la moda en categóricas, estimadas únicamente sobre entrenamiento.
+4. **Codificación categórica:** `CryoSleep` y `VIP` se convirtieron a valores binarios (`0` y `1`). Las variables nominales (`HomePlanet`, `Destination`, `Deck` y `Side`) se codificaron mediante *One-Hot Encoding*, alineando las columnas de validación y prueba con entrenamiento.
+5. **Escalado robusto:** Las variables numéricas se escalaron con `RobustScaler` (basado en mediana y rango intercuartílico) para limitar el efecto de los valores extremos en modelos sensibles a la escala.
+
+## 4.4. Resumen de los conjuntos procesados
+
+Los archivos finales se exportaron en `data/processed/` para ser consumidos directamente por las fases de modelado mediante `cargar_datos_procesados()`. No quedaron valores nulos en ninguno de los tres conjuntos y la proporción de la clase positiva se mantuvo equilibrada tras la partición.
+
+| Conjunto | Registros | Variables | Proporción `Transported = 1` | Valores nulos |
+|:---|---:|---:|---:|---:|
+| `X_train` / `y_train` | 6.954 | 29 | 50,36 % | 0 |
+| `X_val` / `y_val` | 1.739 | 29 | 50,37 % | 0 |
+| `X_test` | 4.277 | 29 | — | 0 |
 
 # 5. Modelos base
 
@@ -158,3 +200,4 @@ CryoSleep destaca entre las variables categóricas, y Spa, RoomService y VRDeck 
 - Kaggle. *Spaceship Titanic*. <https://www.kaggle.com/competitions/spaceship-titanic/data>.
 - Repositorio del proyecto: <https://github.com/Kbernalr/spaceship-titanic>.
 - Notebook de análisis exploratorio: [01_eda.ipynb](../notebooks/01_eda.ipynb).
+- Notebook de preprocesamiento e ingeniería de variables: [02_preprocesamiento.ipynb](../notebooks/02_preprocesamiento.ipynb).
