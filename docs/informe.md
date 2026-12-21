@@ -184,6 +184,38 @@ Los archivos finales se exportaron en `data/processed/` para ser consumidos dire
 
 # 5. Modelos base
 
+Con los conjuntos generados en el preprocesamiento se entrenaron tres modelos base sencillos e interpretables, que sirven como primera referencia de rendimiento y como punto de comparación para los modelos avanzados. El desarrollo se documentó en `notebooks/03_modelos_baseline.ipynb`.
+
+## 5.1. Modelos seleccionados y estrategia de evaluación
+
+Se eligieron tres enfoques con supuestos distintos: la **regresión logística**, modelo lineal cuyos coeficientes permiten interpretar el efecto de cada variable; **KNN**, que clasifica según los pasajeros más parecidos sin imponer una forma a la frontera de decisión, y el **árbol de decisión**, que capta interacciones mediante reglas interpretables pero tiende a sobreajustar si no se limita su crecimiento.
+
+Todas las decisiones se tomaron con validación cruzada estratificada de 5 particiones sobre el conjunto de entrenamiento (semilla 42); el conjunto de validación se reservó para medir el rendimiento final. Se registró también la *accuracy* de entrenamiento para detectar sobreajuste y se incluyó como referencia mínima un clasificador que siempre predice la clase mayoritaria (0,504). La optimización de hiperparámetros corresponde a los modelos avanzados; en los modelos base solo se ajustó, mediante curvas de validación, el hiperparámetro que controla la complejidad: el número de vecinos en KNN y la profundidad máxima en el árbol. La regresión logística se entrenó con los valores por defecto (regularización L2, C = 1).
+
+## 5.2. Resultados por modelo
+
+**Regresión logística.** Obtuvo 0,773 en validación cruzada y 0,776 en validación, con una *accuracy* de entrenamiento casi idéntica (0,775), por lo que no se observa sobreajuste. Sus coeficientes confirman lo observado en el EDA: el sueño criogénico, proceder de Europa y las cubiertas B y C aumentan la probabilidad de ser transportado, mientras que el gasto en Spa, VRDeck y RoomService y proceder de la Tierra la reducen.
+
+**KNN.** Con *k* = 5 el modelo sobreajusta (0,836 en entrenamiento frente a 0,757 en validación cruzada). La curva de validación alcanza su máximo con *k* = 19 (0,781), con un tramo casi plano entre *k* = 15 y *k* = 35; con este valor la diferencia entre entrenamiento y validación cruzada baja a 2 puntos y el ROC-AUC en validación sube de 0,850 a 0,874.
+
+**Árbol de decisión.** Sin restricciones alcanzó 29 niveles y 1.219 hojas, con un 99,97 % de acierto en entrenamiento pero solo un 74,0 % en validación cruzada, el caso de sobreajuste más claro del estudio. Como muestra la figura, hasta una profundidad de 5 ambas *accuracies* crecen juntas y a partir de ahí la de validación cruzada disminuye. Con profundidad 5 se obtuvo la mejor *accuracy* de validación cruzada (0,783). Sus primeros niveles resumen bien el problema: entre los pasajeros sin gasto a bordo fue transportado el 78,5 % (92,8 % si además no procedían de la Tierra), frente al 29,7 % de los que sí gastaron; `HasSpent` concentra más de la mitad de la importancia del árbol.
+
+![Accuracy de entrenamiento y de validación cruzada según la profundidad del árbol. Fuente: elaboración propia.](../results/figures/03_curva_arbol_profundidad.png){width=62%}
+
+## 5.3. Comparación de los modelos base
+
+| Modelo | Acc. train | Acc. CV | Acc. val. | F1 val. | AUC val. |
+|:------------------------------|--------:|--------:|--------:|--------:|--------:|
+| Clase mayoritaria (referencia) | 0,504 | 0,504 | 0,504 | 0,670 | 0,500 |
+| Regresión logística | 0,775 | 0,773 | 0,776 | 0,780 | 0,860 |
+| KNN (*k* = 5) | 0,836 | 0,757 | 0,777 | 0,773 | 0,850 |
+| KNN (*k* = 19) | 0,801 | 0,781 | 0,772 | 0,764 | 0,874 |
+| Árbol (sin límite) | 1,000 | 0,740 | 0,761 | 0,760 | 0,761 |
+| **Árbol (profundidad 5)** | 0,796 | **0,783** | **0,791** | **0,802** | **0,875** |
+
+Los tres modelos ajustados quedan muy próximos (entre 0,773 y 0,783 en validación cruzada) y superan ampliamente a la referencia. El árbol con profundidad 5 es el mejor modelo base y el que más transportados detecta (*recall* de 0,844), a costa de más falsos positivos (227); KNN es el más conservador (precisión de 0,799 y *recall* de 0,733), y la regresión logística reparte los errores de forma más equilibrada (202 falsos positivos y 187 falsos negativos). Además, 204 pasajeros de validación son mal clasificados por los tres modelos a la vez, mientras que el resto de errores no coincide, lo que sugiere que los métodos de ensamble pueden aportar mejoras. Por grupos, los pasajeros despiertos con gasto a bordo concentran la mayoría de los errores de la regresión logística (23,4 % de error, frente al 18,8 % de los pasajeros en sueño criogénico).
+
+Las diferencias de 1 a 2 puntos entre modelos son pequeñas frente a la variabilidad de un único conjunto de validación, por lo que las conclusiones se apoyan sobre todo en la validación cruzada. Controlar la complejidad resultó imprescindible, y el árbol con profundidad 5 (0,783 en validación cruzada) constituye el listón que deben superar los modelos avanzados para justificar su mayor complejidad.
 
 # 6. Modelos avanzados y optimización
 
@@ -201,3 +233,4 @@ Los archivos finales se exportaron en `data/processed/` para ser consumidos dire
 - Repositorio del proyecto: <https://github.com/Kbernalr/spaceship-titanic>.
 - Notebook de análisis exploratorio: [01_eda.ipynb](../notebooks/01_eda.ipynb).
 - Notebook de preprocesamiento e ingeniería de variables: [02_preprocesamiento.ipynb](../notebooks/02_preprocesamiento.ipynb).
+- Notebook de modelos base: [03_modelos_baseline.ipynb](../notebooks/03_modelos_baseline.ipynb).
