@@ -219,13 +219,114 @@ Las diferencias de 1 a 2 puntos entre modelos son pequeñas frente a la variabil
 
 # 6. Modelos avanzados y optimización
 
+Tomando como referencia el rendimiento de los modelos base (Árbol de Decisión con profundidad máxima 5: 0,783 en validación cruzada, 0,791 en validación y 0,875 de ROC-AUC), en esta fase se desarrollaron y optimizaron dos modelos de ensamble basados en árboles en `notebooks/04_modelos_optimizados.ipynb`. El paso de un árbol individual a bosques de árboles responde directamente a lo observado en la fase anterior: mientras un árbol sin restricciones tiende a memorizar el conjunto de entrenamiento, combinar múltiples árboles permite capturar interacciones no lineales entre criosueño, consumos y ubicación de cabina con mejor capacidad de generalización.
+
+Se seleccionaron dos enfoques complementarios:
+
+- **Random Forest (bagging con selección aleatoria de variables):** entrena múltiples árboles independientes en paralelo sobre muestras *bootstrap*, considerando solo un subconjunto aleatorio de variables en cada división. Al promediar sus predicciones, reduce de forma efectiva la varianza y el sobreajuste característico de un árbol individual.
+- **XGBoost (Gradient Boosted Trees):** construye los árboles de forma secuencial, de modo que cada nuevo árbol intenta corregir los errores residuales acumulados por los anteriores para reducir el sesgo. Incorpora además regularización explícita (`gamma`, L1 y L2) y muestreo aleatorio de observaciones y columnas para controlar la complejidad.
+
+Ambos modelos se entrenaron sobre exactamente los mismos conjuntos generados en el preprocesamiento (6.954 observaciones de entrenamiento y 1.739 de validación, con 29 variables), asegurando una comparación homogénea con los modelos base.
+
+## 6.1. Validación y estrategia de ajuste de hiperparámetros
+
+Se mantuvo el mismo protocolo de evaluación común: **validación cruzada estratificada de 5 particiones sobre entrenamiento** (semilla 42) tomando *accuracy* como métrica principal. Dado que los hiperparámetros regulan la complejidad del modelo y el equilibrio entre sesgo y varianza, todas las decisiones de búsqueda se basaron únicamente en la validación cruzada, reservando el conjunto de validación para la evaluación final sin introducir fuga de información. Asimismo, se registró la accuracy en entrenamiento junto a la de CV para controlar en todo momento la brecha de sobreajuste.
+
+Para evitar el crecimiento combinatorio de una búsqueda exhaustiva desde el inicio, la optimización se estructuró en dos etapas:
+
+1. **Exploración amplia con Random Search:** se evaluaron 40 configuraciones aleatorias en Random Forest (número de árboles, profundidad máxima, muestras mínimas por división y hoja, y proporción de variables por corte) y 50 en XGBoost (número de árboles, tasa de aprendizaje, profundidad, `min_child_weight`, `subsample`, `colsample_bytree`, `gamma`, L1 y L2).
+2. **Ajuste fino con Grid Search:** se definió una rejilla acotada alrededor de la mejor región identificada en la primera etapa para afinar el equilibrio entre ajuste y generalización.
+
+De forma previa en Random Forest se trazaron curvas de complejidad para `max_depth` y `n_estimators` (disponibles en `notebooks/04_modelos_optimizados.ipynb`), comprobando que la accuracy en CV se estabiliza entre profundidades de 10 y 15 y a partir de 200-300 árboles, mientras que seguir aumentando la profundidad solo incrementa el rendimiento en entrenamiento hasta alcanzar el 100 %.
+
+## 6.2. Resultados de Random Forest, XGBoost y prueba con K-Means
+
+Con sus valores por defecto, tanto Random Forest (0,799 en CV) como XGBoost (0,799 en CV) superan ya al mejor modelo base, pero presentan un sobreajuste elevado: Random Forest alcanza un 99,97 % en entrenamiento (20,1 puntos de diferencia frente a CV) y XGBoost llega al 94,89 % (15,0 puntos de brecha).
+
+Tras la optimización en dos etapas, ambos modelos mejoran tanto en capacidad predictiva como en estabilidad:
+
+- **Random Forest optimizado** (`300` árboles, `max_depth = 13`, `min_samples_leaf = 5`, `min_samples_split = 15`, `max_features = sqrt`) eleva la accuracy en CV hasta **0,806 ± 0,006** (+2,4 puntos respecto al árbol base), alcanza **0,807** en validación con un ROC-AUC de **0,900** y reduce la diferencia entre entrenamiento y CV de 20,1 a **6,0 puntos**.
+- **XGBoost optimizado** (`200` árboles, `learning_rate = 0,035`, `max_depth = 6`, `min_child_weight = 10`, `subsample = 0,9`, `colsample_bytree = 0,6`, `gamma = 1,0`, L1 y L2 en `1,0`) obtiene la mayor accuracy en CV de todo el estudio (**0,812 ± 0,005**) y el mayor ROC-AUC en validación (**0,911**), recortando la brecha entre entrenamiento y CV de 15,0 a solo **3,0 puntos**.
+
+En la partición única de validación, XGBoost sin ajustar obtuvo 0,819 frente a 0,809 del modelo optimizado (unos 18 pasajeros de diferencia). Al tratarse de un único subconjunto de 1.739 observaciones sujeto a variabilidad muestral, y dado que el modelo optimizado ofrece una ventaja clara en CV (+1,3 puntos), mejor ROC-AUC y cinco veces menos sobreajuste, se mantiene el criterio metodológico de seleccionar la configuración óptima mediante validación cruzada.
+
+| Modelo | Train | CV (5-fold) | Val. | Prec. | Rec. | F1 | AUC |
+|:---|---:|---:|---:|---:|---:|---:|---:|
+| Árbol base (`depth = 5`, ref.) | 0,796 | 0,783 ± 0,008 | 0,791 | 0,765 | 0,844 | 0,802 | 0,875 |
+| Random Forest (base) | 1,000 | 0,799 ± 0,005 | 0,805 | 0,837 | 0,761 | 0,797 | 0,892 |
+| **Random Forest (opt.)** | 0,866 | **0,806 ± 0,006** | **0,807** | **0,811** | 0,805 | 0,808 | 0,900 |
+| XGBoost (base) | 0,949 | 0,799 ± 0,003 | 0,819 | 0,824 | 0,815 | 0,820 | 0,909 |
+| **XGBoost (opt.)** | 0,843 | **0,812 ± 0,005** | **0,809** | **0,811** | **0,809** | **0,810** | **0,911** |
+| XGBoost + K-Means (`k = 4`) | 0,843 | 0,807 ± 0,006 | 0,811 | 0,813 | 0,811 | 0,812 | 0,911 |
+
+![Efecto del ajuste de hiperparámetros en entrenamiento y CV frente al listón base. Fuente: elaboración propia.](../results/figures/04_comparacion_tuning_cv.png){width=82%}
+
+Como experimento adicional de combinación entre aprendizaje supervisado y no supervisado, se evaluó incorporar como variables las distancias de cada pasajero a cuatro clústeres de comportamiento de consumo obtenidos mediante **K-Means** sobre `CryoSleep`, los cinco servicios y `TotalSpend`. Para evitar cualquier fuga de datos, el clustering se encapsuló dentro de un `Pipeline` que ajusta los centroides exclusivamente con el entrenamiento de cada *fold*. La accuracy en CV descendió ligeramente (0,807 frente a 0,812), resultado coherente con el funcionamiento de los árboles de gradiente, que ya particionan de forma no lineal las combinaciones de consumo. En consecuencia, se descartó añadir estas distancias al modelo predictivo y se reservó K-Means para caracterizar perfiles de error en la fase de evaluación.
+
+En relación con la importancia de variables, **Random Forest** distribuye el peso de forma relativamente homogénea entre `TotalSpend`, `HasSpent`, `Spa`, `FoodCourt`, `VRDeck`, `CryoSleep`, `RoomService`, `CabinNum` y `ShoppingMall`. Por su parte, **XGBoost** (medido por ganancia relativa) concentra los cortes principales en `HasSpent` y `CryoSleep`, apoyándose posteriormente en el planeta de origen (`HomePlanet_Earth`, `HomePlanet_Europa`), las cubiertas (`Deck_G`, `Deck_E`) y los consumos específicos para refinar la clasificación.
+
+![Top 12 variables más relevantes en Random Forest y XGBoost optimizados. Fuente: elaboración propia.](../results/figures/04_importancia_variables_ensambles.png){width=92%}
 
 # 7. Resultados y evaluación
 
+## 7.1. Comparación global de modelos y selección final
+
+En `notebooks/05_evaluacion_final.ipynb` se consolidaron todos los modelos ajustados del proyecto bajo la misma validación cruzada estratificada (5 particiones, semilla 42) y el mismo conjunto de validación. Dado que la calidad de un clasificador no puede juzgarse con una métrica aislada, se evaluaron conjuntamente accuracy en CV y validación, precisión, recall, F1, ROC-AUC, calibración probabilística (*Brier score*) y diferencia entre entrenamiento y CV. Adicionalmente, se evaluaron dos ensambles mediante **votación suave (Soft Voting)** combinando las probabilidades de XGBoost con Random Forest y con Regresión Logística para comprobar si la combinación de familias distintas aportaba mejoras adicionales.
+
+| Modelo | Train | CV (5-fold) | Val. | Prec. | Rec. | F1 | AUC | Brier |
+|:---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **XGBoost (opt.)** | 0,843 | **0,812 ± 0,005** | **0,809** | **0,811** | 0,809 | **0,810** | **0,911** | **0,120** |
+| Voting (XGB + RF) | 0,857 | 0,808 ± 0,004 | 0,807 | 0,809 | 0,808 | 0,809 | 0,908 | 0,123 |
+| Random Forest (opt.) | 0,866 | 0,806 ± 0,006 | 0,807 | 0,811 | 0,805 | 0,808 | 0,900 | 0,129 |
+| Voting (XGB+RF+RL) | 0,833 | 0,803 ± 0,007 | 0,803 | 0,798 | 0,816 | 0,807 | 0,902 | 0,128 |
+| Árbol (`depth = 5`) | 0,796 | 0,783 ± 0,008 | 0,791 | 0,765 | **0,844** | 0,802 | 0,875 | 0,139 |
+| KNN (`k = 19`) | 0,801 | 0,781 ± 0,007 | 0,772 | 0,799 | 0,733 | 0,764 | 0,875 | 0,144 |
+| Regresión Logística | 0,775 | 0,773 ± 0,006 | 0,776 | 0,773 | 0,787 | 0,780 | 0,860 | 0,152 |
+
+![Comparación final de modelos en validación cruzada y conjunto de validación. Fuente: elaboración propia.](../results/figures/05_comparacion_final_modelos.png){width=82%}
+
+Con base en estos resultados, el modelo seleccionado es **XGBoost (optimizado)**. Ocupa el primer puesto en accuracy en CV (0,812), accuracy en validación (0,809), F1 (0,810), ROC-AUC (0,911) y calibración (*Brier score* de 0,120), manteniendo la mitad de sobreajuste que Random Forest (3,0 frente a 6,0 puntos). Los dos ensambles de *Soft Voting* quedan ligeramente por debajo (0,808 y 0,803 en CV), ya que promediar probabilidades con modelos menos discriminativos diluye parte de la señal y añade complejidad sin ganancia real.
+
+Para verificar si la diferencia en validación es estadísticamente significativa se aplicó el **test exacto de McNemar**. XGBoost optimizado supera de forma significativa a los tres modelos base: frente al Árbol de profundidad 5 acierta 108 casos que el árbol falla frente a 76 en sentido inverso (`p = 0,022`), y frente a Regresión Logística y KNN la ventaja resulta aún más marcada (`p < 0,001`). Respecto a Random Forest optimizado la diferencia en la partición de validación no alcanza significación individual (`p = 0,830`), pero XGBoost es consistentemente superior en CV, ROC-AUC, calibración y control del sobreajuste.
+
+![Curvas ROC, Precision-Recall y de calibración en validación. Fuente: elaboración propia.](../results/figures/05_curvas_roc_pr_calibracion.png){width=94%}
+
+Las curvas ROC, Precision-Recall y de calibración confirman que las probabilidades estimadas por XGBoost se ajustan con fidelidad a las frecuencias reales. Se comprobó además si desplazar el umbral de decisión respecto a `0,50` mediante probabilidades *out-of-fold* en entrenamiento aportaba alguna mejora. El umbral óptimo en CV resultó ser `0,490` con una diferencia marginal (+0,001) que no se trasladó a validación (0,809 en ambos casos), por lo que se decidió mantener el umbral estándar `0,50`.
+
+## 7.2. Análisis de errores e interpretabilidad
+
+En el conjunto de validación (1.739 pasajeros), XGBoost optimizado clasifica correctamente **1.407** observaciones y comete **332** errores, repartidos de manera casi simétrica entre **165 falsos positivos** y **167 falsos negativos**, corrigiendo el sesgo hacia falsos positivos observado en el árbol base (227). Además, el **59,0 % de los errores** (196 de 332) se sitúa en la franja de mayor incertidumbre, con probabilidades predichas entre `0,35` y `0,65` (confianza media de 0,286 en los fallos frente a 0,669 en los aciertos). Esto indica que la mayoría de equivocaciones ocurren en casos fronterizos y que el límite actual reside principalmente en la información disponible en las variables.
+
+![Matriz de confusión y distribución de probabilidades predichas en aciertos y errores. Fuente: elaboración propia.](../results/figures/05_errores_confusion_y_confianza.png){width=90%}
+
+Al segmentar los errores por subgrupos se identifican patrones claros:
+
+- **Reducción del error en el grupo mayoritario:** en los pasajeros despiertos con algún gasto a bordo (1.033 casos), el error desciende del **21,6 %** del árbol base al **18,2 %**. Asimismo, de los **204 pasajeros** que fallaban simultáneamente los tres modelos base, XGBoost logra clasificar correctamente **25 (12,3 %)**.
+- **Concentración de errores en la Tierra y en menores de 12 años:** mientras en **Europa** la tasa de error es del **7,3 %** y en **Marte** del **11,8 %**, en los pasajeros procedentes de la **Tierra** asciende al **27,3 %**. Por tramos de edad, los **niños de 12 años o menos** presentan un **31,9 % de error**, frente al 18-19 % de los adultos y el 6,8 % de los mayores de 60. Este comportamiento explica también que el grupo *despiertos sin gasto* conserve la mayor tasa de error (38,2 % sobre 89 casos): los menores no registran gastos a bordo y comparten gasto cero con los pasajeros en criosueño.
+- **Perfiles de error con K-Means e importancia por permutación:** al agrupar los 332 errores con **K-Means (`k = 3`)** emergen dos perfiles bien diferenciados: un clúster dominado por **falsos positivos (78,2 %)** con gasto nulo (criosueño o menores), y dos clústeres donde predominan los **falsos negativos (72-74 %)** de pasajeros despiertos con gasto mediano cercano a 870-900 unidades. Por último, la importancia por permutación sobre validación (disponible en `notebooks/05_evaluacion_final.ipynb`) confirma que la capacidad predictiva fuera de entrenamiento depende principalmente del desglose del consumo (`FoodCourt`, `VRDeck`, `Spa`, `ShoppingMall`), la localización en la nave (`CabinNum`, `Side_P`, `Deck_C`) y `CryoSleep`.
+
+![Tasas de error de XGBoost optimizado por criosueño y gasto, planeta de origen y tramo de edad. Fuente: elaboración propia.](../results/figures/05_analisis_errores_subgrupos.png){width=94%}
+
+## 7.3. Predicciones finales para Kaggle
+
+Una vez seleccionado el modelo ganador sin utilizar el conjunto de validación para la toma de decisiones, se reentrenó **XGBoost (optimizado)** con sus hiperparámetros definitivos sobre el **100 % de los datos etiquetados** (`X_train + X_val`, 8.693 observaciones) antes de generar `results/predictions/submission.csv`. El archivo superó todas las comprobaciones de integridad frente a `sample_submission.csv`: **4.277 filas**, columnas `PassengerId` y `Transported`, mismo orden de identificadores, ausencia total de valores nulos y formato booleano `True`/`False`, con una proporción predicha del **51,32 % de `True`** (2.195), coherente con el 50,36 % observado en el conjunto de entrenamiento.
 
 # 8. Conclusiones y limitaciones
 
+## 8.1. Qué ha funcionado y qué no
 
+Aplicar CRISP-DM con una partición común, semilla fija y control estricto frente a fugas de datos permitió progresar de forma ordenada desde el 50,4 % de la referencia trivial hasta el 78,3 % en CV con el mejor modelo base y el **81,2 % en CV (ROC-AUC de 0,911)** con XGBoost optimizado. La ingeniería de variables sobre `Cabin`, `PassengerId` y consumos, la transformación logarítmica de gastos y la optimización en dos etapas (*Random Search* + *Grid Search*) produjeron mejoras consistentes y reproducibles, reduciendo notablemente el sobreajuste.
+
+Por el contrario, tres pruebas adicionales no aportaron mejora y se descartaron con base en validación cruzada: añadir distancias a clústeres de K-Means como variables predictoras (0,807 en CV), combinar modelos mediante *Soft Voting* (0,808 y 0,803) y ajustar el umbral fuera de `0,50`. Validar y descartar estas alternativas evitó introducir complejidad innecesaria sin beneficio en generalización.
+
+## 8.2. Limitaciones del enfoque y posibles mejoras
+
+A partir de la revisión del proceso completo y del análisis de errores se proponen cuatro líneas de mejora para iteraciones futuras:
+
+1. **Separación por grupos en la validación:** tal como se señaló en el EDA (sección 3.6), los pasajeros que comparten `GroupId` viajan juntos y pueden presentar dependencia. En esta entrega se utilizó una partición estratificada aleatoria y se imputó `HomePlanet` por grupo antes de la división; como mejora, convendría emplear `StratifiedGroupKFold` por `GroupId` e integrar las imputaciones por grupo dentro de cada *fold*.
+2. **Información todavía sin explotar en `Name`, `Cabin` y edad:** descartar `Name` impide extraer apellidos para identificar grupos familiares, y tampoco se aprovechó el grupo de viaje para imputar `Deck` y `Side` cuando faltan. Asimismo, el análisis de errores sugiere crear una variable indicadora para menores (`Age <= 12`) y diferenciar los servicios de ocio (`Spa`, `VRDeck`, `RoomService`) frente a `FoodCourt` y `ShoppingMall`.
+3. **Escalado aplicado a columnas binarias:** el `RobustScaler` del preprocesamiento se aplicó también sobre `HasSpent` e `IsAlone`. Aunque a los modelos de árboles no les perjudica por ser invariantes a transformaciones monótonas, resultaría más limpio restringir el escalado únicamente a variables continuas mediante un `ColumnTransformer`.
+4. **Evaluación de otras familias de gradient boosting:** una vez incorporadas las mejoras de ingeniería de variables, sería recomendable comparar XGBoost con **LightGBM** y **CatBoost**, especialmente competitivos en problemas tabulares con variables categóricas.
 
 # 9. Referencias y reproducibilidad
 
@@ -234,3 +335,5 @@ Las diferencias de 1 a 2 puntos entre modelos son pequeñas frente a la variabil
 - Notebook de análisis exploratorio: [01_eda.ipynb](../notebooks/01_eda.ipynb).
 - Notebook de preprocesamiento e ingeniería de variables: [02_preprocesamiento.ipynb](../notebooks/02_preprocesamiento.ipynb).
 - Notebook de modelos base: [03_modelos_baseline.ipynb](../notebooks/03_modelos_baseline.ipynb).
+- Notebook de modelos avanzados y optimización: [04_modelos_optimizados.ipynb](../notebooks/04_modelos_optimizados.ipynb).
+- Notebook de evaluación final y predicciones: [05_evaluacion_final.ipynb](../notebooks/05_evaluacion_final.ipynb).
